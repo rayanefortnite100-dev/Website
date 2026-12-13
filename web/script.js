@@ -808,7 +808,9 @@ function priorityIndex(ch) {
 
 function getLiveChannelRoute(channel) {
     const raw = channel?.api_name || channel?.slug || channel?.code || channel?.name || "";
-    return slugify(raw);
+    const route = slugify(raw);
+    console.log("[Live] Channel:", channel?.name, "-> raw:", raw, "-> route:", route);
+    return route;
 }
 
 async function loadLiveTV(page = 1, category = "all") {
@@ -1008,6 +1010,7 @@ function renderLivePagination(total, totalPages) {
 let currentLiveServer = "";
 
 async function playLiveChannel(channelRoute, channelName, server = currentLiveServer) {
+    console.log("[Live] playLiveChannel called:", { channelRoute, channelName, server });
     showElement(DOM.playerSection);
     if (DOM.playerTitle) DOM.playerTitle.textContent = `EN DIRECT : ${channelName}`;
     if (DOM.playerMessage) DOM.playerMessage.textContent = "Chargement du flux...";
