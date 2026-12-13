@@ -1013,6 +1013,9 @@ async function playLiveChannel(channelRoute, channelName, server = currentLiveSe
     if (DOM.playerMessage) DOM.playerMessage.textContent = "Chargement du flux...";
     if (DOM.playerSection) DOM.playerSection.scrollIntoView({ behavior: "smooth" });
 
+    // Create server selector immediately
+    createServerSelector();
+
     try {
         const serverParam = server ? `&server=${encodeURIComponent(server)}` : "";
         const res = await fetch(`/api/live?route=${encodeURIComponent(channelRoute)}${serverParam}`);
@@ -1083,16 +1086,13 @@ function updateServerSelector() {
     if (!selector) return;
     
     const servers = STATE.liveServers || [];
-    if (servers.length === 0) {
-        selector.style.display = "none";
-        return;
-    }
-    
+    // Always show selector with at least "Auto" option
+    const options = [{ id: "auto", name: "Auto" }, ...servers];
     selector.style.display = "inline-block";
-    selector.innerHTML = servers.map(s => 
-        `<option value="${escapeHTML(s.id || s.name)}" ${(s.id || s.name) === currentLiveServer ? "selected" : ""}>${escapeHTML(s.name)}</option>`
+    selector.innerHTML = options.map(s => 
+        `<option value="${escapeHTML(s.id)}" ${s.id === currentLiveServer ? "selected" : ""}>${escapeHTML(s.name)}</option>`
     ).join("");
-    selector.value = currentLiveServer;
+    selector.value = currentLiveServer || "auto";
 }
 
 function createServerSelector() {
@@ -1116,15 +1116,6 @@ function createServerSelector() {
         playerHeading.appendChild(selector);
     }
 }
-
-// Initialize server selector when player is shown
-const originalShowElement = showElement;
-showElement = function(el) {
-    originalShowElement(el);
-    if (el && el.id === "playerSection") {
-        createServerSelector();
-    }
-};
 
 function closePlayer() { 
     if (STATE.hls) {
