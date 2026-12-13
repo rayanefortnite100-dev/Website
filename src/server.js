@@ -11,7 +11,7 @@ const { Readable } = require("node:stream");
 
 const ROOT = path.join(__dirname, "..", "web");
 const PORT = Number(process.env.PORT || 5000);
-const HOST = process.env.HOST || "127.0.0.1";
+const HOST = process.env.HOST || (process.env.PORT ? "0.0.0.0" : "127.0.0.1");
 const ROUTES = { "/catalog": "catalog.html", "/direct": "direct.html", "/home": "home.html" };
 const ALLOWED_HOSTS = (process.env.ALLOWED_MEDIA_HOSTS || "free.finepulfe.xyz")
   .split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
