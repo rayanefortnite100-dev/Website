@@ -78,7 +78,8 @@ const STATE = {
     explorerTotalPages: 1,
     explorerFilter: "trending",
     liveServers: [],
-    currentLiveChannel: null
+    currentLiveChannel: null,
+    currentQuality: "auto"
 };
 
 /* =========================================================
@@ -1564,14 +1565,28 @@ function sourceLabel(src, i) {
     return label || `Version ${i + 1}`;
 }
 
+function parseQuality(label) {
+    const l = String(label || "").toLowerCase();
+    if (l.includes("1080") || l.includes("fhd") || l.includes("full hd")) return "1080p";
+    if (l.includes("720") || l.includes("hd")) return "720p";
+    if (l.includes("480") || l.includes("sd")) return "480p";
+    if (l.includes("360")) return "360p";
+    return "auto";
+}
+
 function collectSources(list) {
     const arr = Array.isArray(list) ? list : [];
     const seen = new Set(), out = [];
     arr.forEach(i => {
         const u = typeof i === "string" ? i : i?.stream_url || i?.url;
         if (!u || !isAuthorizedMediaUrl(u) || seen.has(u)) return;
-        seen.add(u); out.push({ url: u, label: sourceLabel(i, out.length) });
+        seen.add(u); 
+        const label = sourceLabel(i, out.length);
+        out.push({ url: u, label, quality: parseQuality(label) });
     });
+    // Sort by quality: 1080p > 720p > 480p > 360p > auto
+    const qualityOrder = { "1080p": 4, "720p": 3, "480p": 2, "360p": 1, "auto": 0 };
+    out.sort((a, b) => (qualityOrder[b.quality] || 0) - (qualityOrder[a.quality] || 0));
     return out;
 }
 
@@ -1584,6 +1599,52 @@ function updateLanguageMenu(sources, currentUrl) {
     const items = [];
     const versions = STATE.sources || [];
     const audios = hls && Array.isArray(hls.audioTracks) ? hls.audioTracks : [];
+    
+    // Group by quality
+    const qualityGroups = {};
+    versions.forEach(s => {
+        const q = s.quality || "auto";
+        if (!qualityGroups[q]) qualityGroups[q] = [];
+        qualityGroups[q].push(s);
+    });
+    
+    // Quality selector (1080p VIP only)
+    const qualityOrder = ["1080p", "720p", "480p", "360p", "auto"];
+    const availableQualities = qualityOrder.filter(q => qualityGroups[q] && qualityGroups[q].length > 0);
+    
+    if (availableQualities.length > 1) {
+        const currentQuality = STATE.currentQuality || "auto";
+        const qualityItems = availableQualities.map(q => {
+            const isVip = authUser && (authUser.role === "vip" || authUser.role === "admin" || authUser.paid);
+            const locked = q === "1080p" && !isVip;
+            return {
+                label: `${q}${locked ? " 🔒 VIP" : ""}`,
+                active: q === currentQuality,
+                disabled: locked,
+                onSelect: () => {
+                    if (locked) {
+                        ensureLiveAccess(); // Shows payment modal
+                        return;
+                    }
+                    const source = qualityGroups[q]?.[0];
+                    if (source) {
+                        const v = DOM.video; const t = v.currentTime || 0; const wasPlaying = !v.paused;
+                        STATE.currentQuality = q;
+                        STATE.currentSourceUrl = source.url;
+                        setPlayerSource(source.url, { resumeAt: t, keepSources: true, autoplay: wasPlaying });
+                        updateLanguageMenu();
+                    }
+                }
+            };
+        });
+        items.push({
+            label: "🎥 Qualité",
+            isGroup: true,
+            children: qualityItems
+        });
+    }
+    
+    // Version sources (individual streams)
     if (versions.length > 1) versions.forEach(s => items.push({
         label: audios.length > 1 ? `Version : ${s.label}` : s.label,
         active: s.url === STATE.currentSourceUrl,
@@ -1771,6 +1832,7 @@ async function downloadEpisodes(queue) {
 
 async function playMovie(sheet, options = {}) {
     if (!options.fromRoute) pushUrl(buildWatchUrl(getMediaTitle(sheet)));
+    STATE.currentQuality = "auto";
     openPlayer(getMediaTitle(sheet));
     try {
         const urls = Array.isArray(sheet.urls) ? sheet.urls : [];
@@ -1787,6 +1849,7 @@ async function playEpisode(seasonNumber, episodeNumber, options = {}) {
     const id = getCurrentMediaId(); if (!id || STATE.isLoadingEpisode) return;
     const requestId = ++STATE.episodeRequestId; STATE.isLoadingEpisode = true;
     STATE.currentSeason = seasonNumber; STATE.currentEpisode = episodeNumber;
+    STATE.currentQuality = "auto";
     if (!options.fromRoute) pushUrl(buildWatchUrl(getMediaTitle(STATE.currentSheet), seasonNumber, episodeNumber));
     const ep = STATE.currentEpisodes.find((i, idx) => getEpisodeNumber(i, idx) === episodeNumber);
     const epName = ep ? (ep.title || ep.name || ep.episode_title || "") : "";
