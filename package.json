@@ -1,0 +1,12 @@
+{
+  "name": "rayko-stream",
+  "version": "1.1.1",
+  "private": true,
+  "description": "Rayko Stream avec téléchargements MP4 via FFmpeg",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

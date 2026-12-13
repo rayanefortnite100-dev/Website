@@ -1,0 +1,1 @@
+Place ici les logos des chaines en PNG, nommes d'apres la route de la chaine (minuscules, sans accents/espaces). Ex: adn.png, canal-footfhd.png, gene.png. Si un logo manque, le logo de l'API puis les initiales sont utilises.
