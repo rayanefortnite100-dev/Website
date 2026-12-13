@@ -76,7 +76,9 @@ const STATE = {
     downloadCancelled: false,
     explorerPage: 1,
     explorerTotalPages: 1,
-    explorerFilter: "trending"
+    explorerFilter: "trending",
+    liveServers: [],
+    currentLiveChannel: null
 };
 
 /* =========================================================
@@ -1003,14 +1005,17 @@ function renderLivePagination(total, totalPages) {
    NORTHLIVE — LECTEUR TV INTÉGRÉ (AVEC HLS)
 ========================================================= */
 
-async function playLiveChannel(channelRoute, channelName) {
+let currentLiveServer = "";
+
+async function playLiveChannel(channelRoute, channelName, server = currentLiveServer) {
     showElement(DOM.playerSection);
     if (DOM.playerTitle) DOM.playerTitle.textContent = `EN DIRECT : ${channelName}`;
     if (DOM.playerMessage) DOM.playerMessage.textContent = "Chargement du flux...";
     if (DOM.playerSection) DOM.playerSection.scrollIntoView({ behavior: "smooth" });
 
     try {
-        const res = await fetch(`/api/live?route=${encodeURIComponent(channelRoute)}`);
+        const serverParam = server ? `&server=${encodeURIComponent(server)}` : "";
+        const res = await fetch(`/api/live?route=${encodeURIComponent(channelRoute)}${serverParam}`);
         const data = await res.json();
 
         if (!res.ok || !data.url) {
@@ -1047,11 +1052,79 @@ async function playLiveChannel(channelRoute, channelName) {
         if (DOM.playerMessage) DOM.playerMessage.textContent = "";
         if (player.setTitle) player.setTitle(`EN DIRECT : ${channelName}`);
 
+        // Store current channel info for server switching
+        STATE.currentLiveChannel = { route: channelRoute, name: channelName };
+        currentLiveServer = server || data.server || "";
+        
+        // Fetch available servers for this channel
+        fetchLiveServers(channelRoute);
+
     } catch (err) {
         console.error("[Live] Play error:", err);
         if (DOM.playerMessage) DOM.playerMessage.textContent = "Impossible de lire cette chaîne (flux introuvable).";
     }
 }
+
+async function fetchLiveServers(channelRoute) {
+    try {
+        const res = await fetch(`/api/live/servers?route=${encodeURIComponent(channelRoute)}`);
+        const data = await res.json();
+        if (data.servers && data.servers.length > 0) {
+            STATE.liveServers = data.servers;
+            updateServerSelector();
+        }
+    } catch (err) {
+        console.warn("[Live] Failed to fetch servers:", err);
+    }
+}
+
+function updateServerSelector() {
+    const selector = document.getElementById("liveServerSelector");
+    if (!selector) return;
+    
+    const servers = STATE.liveServers || [];
+    if (servers.length === 0) {
+        selector.style.display = "none";
+        return;
+    }
+    
+    selector.style.display = "inline-block";
+    selector.innerHTML = servers.map(s => 
+        `<option value="${escapeHTML(s.id || s.name)}" ${(s.id || s.name) === currentLiveServer ? "selected" : ""}>${escapeHTML(s.name)}</option>`
+    ).join("");
+    selector.value = currentLiveServer;
+}
+
+function createServerSelector() {
+    if (document.getElementById("liveServerSelector")) return;
+    
+    const selector = document.createElement("select");
+    selector.id = "liveServerSelector";
+    selector.className = "live-server-selector";
+    selector.style.cssText = "margin-left:10px;padding:6px 10px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:#fff;font-size:12px;font-family:inherit;cursor:pointer;display:none;";
+    
+    selector.addEventListener("change", async () => {
+        const server = selector.value;
+        if (STATE.currentLiveChannel) {
+            currentLiveServer = server;
+            await playLiveChannel(STATE.currentLiveChannel.route, STATE.currentLiveChannel.name, server);
+        }
+    });
+    
+    const playerHeading = document.querySelector(".player-heading");
+    if (playerHeading) {
+        playerHeading.appendChild(selector);
+    }
+}
+
+// Initialize server selector when player is shown
+const originalShowElement = showElement;
+showElement = function(el) {
+    originalShowElement(el);
+    if (el && el.id === "playerSection") {
+        createServerSelector();
+    }
+};
 
 function closePlayer() { 
     if (STATE.hls) {

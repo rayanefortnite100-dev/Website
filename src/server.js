@@ -559,7 +559,7 @@ const server = http.createServer(async (req, res) => {
       const r = await fetch("https://northlive.lol/api/v1/index.php?route=play_url", {
         method: "POST",
         headers: jsonHeaders,
-        body: JSON.stringify(playToken ? { slug, play_token: playToken } : { slug, api_key: NORTHLIVE_KEY })
+        body: JSON.stringify(playToken ? { slug, play_token: playToken, server } : { slug, api_key: NORTHLIVE_KEY, server })
       });
       const data = await r.json();
       if (!data || !data.success || !data.url) {
@@ -573,6 +573,45 @@ const server = http.createServer(async (req, res) => {
       liveSessions.set(id, { cookie, stream: streamUrl, auth: streamAuth, streamAuth });
       if (liveSessions.size > 200) liveSessions.delete(liveSessions.keys().next().value);
       return send(res, 200, { url: liveProxyUrl(id, streamUrl), direct: false, server });
+    } catch (error) {
+      return send(res, 502, { error: error.message });
+    }
+  }
+
+  if (pathname === "/api/live/servers") {
+    try {
+      const route = String(parsed.searchParams.get("route") || "").trim().toLowerCase();
+      if (!route) return send(res, 400, { error: "Route manquante." });
+      const slug = route.replace(/^tv\//, "").replace(/\/player$/, "");
+      const baseHeaders = {
+        Authorization: `Bearer ${NORTHLIVE_KEY}`,
+        Referer: "https://northlive.lol/",
+        Origin: "https://northlive.lol",
+        "User-Agent": "Mozilla/5.0"
+      };
+
+      const playerRes = await fetch(
+        `https://northlive.lol/api/v1/index.php?route=tv/${encodeURIComponent(slug)}/player&api_key=${encodeURIComponent(NORTHLIVE_KEY)}`,
+        { headers: baseHeaders }
+      );
+      const playerHtml = await playerRes.text();
+      const setCookie = playerRes.headers.getSetCookie?.() || [playerRes.headers.get("set-cookie")].filter(Boolean);
+      const cookie = setCookie.map(c => String(c).split(";")[0]).join("; ");
+      const playToken = (playerHtml.match(/PLAY_TOKEN\s*=\s*"([^"]+)"/) || [])[1] || "";
+
+      const jsonHeaders = { ...baseHeaders, "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) };
+
+      const r = await fetch("https://northlive.lol/api/v1/index.php?route=play_url", {
+        method: "POST",
+        headers: jsonHeaders,
+        body: JSON.stringify(playToken ? { slug, play_token: playToken } : { slug, api_key: NORTHLIVE_KEY })
+      });
+      const data = await r.json();
+      if (!data || !data.success) {
+        return send(res, 502, { error: data?.error || "Impossible de récupérer les serveurs." });
+      }
+      const servers = Array.isArray(data.servers) ? data.servers : [];
+      return send(res, 200, { servers });
     } catch (error) {
       return send(res, 502, { error: error.message });
     }
