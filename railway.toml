@@ -1,0 +1,10 @@
+[build]
+builder = "nixpacks"
+
+[deploy]
+healthcheckPath = "/api/ping"
+healthcheckTimeout = 100
+restartPolicyType = "on_failure"
+
+[env]
+PORT = "8080"
