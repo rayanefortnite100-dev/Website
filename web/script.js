@@ -1596,7 +1596,8 @@ function updateLanguageMenu(sources, currentUrl) {
     const ui = DOM.video && DOM.video._ryRoot;
     if (!ui || !ui._ry) return;
     const hls = STATE.hls;
-    const items = [];
+    const langItems = [];
+    const qualItems = [];
     const versions = STATE.sources || [];
     const audios = hls && Array.isArray(hls.audioTracks) ? hls.audioTracks : [];
     
@@ -1614,10 +1615,10 @@ function updateLanguageMenu(sources, currentUrl) {
     
     if (availableQualities.length > 1) {
         const currentQuality = STATE.currentQuality || "auto";
-        const qualityItems = availableQualities.map(q => {
+        availableQualities.forEach(q => {
             const isVip = authUser && (authUser.role === "vip" || authUser.role === "admin" || authUser.paid);
             const locked = q === "1080p" && !isVip;
-            return {
+            qualItems.push({
                 label: `${q}${locked ? " 🔒 VIP" : ""}`,
                 active: q === currentQuality,
                 disabled: locked,
@@ -1635,17 +1636,12 @@ function updateLanguageMenu(sources, currentUrl) {
                         updateLanguageMenu();
                     }
                 }
-            };
-        });
-        items.push({
-            label: "🎥 Qualité",
-            isGroup: true,
-            children: qualityItems
+            });
         });
     }
     
     // Version sources (individual streams)
-    if (versions.length > 1) versions.forEach(s => items.push({
+    if (versions.length > 1) versions.forEach(s => langItems.push({
         label: audios.length > 1 ? `Version : ${s.label}` : s.label,
         active: s.url === STATE.currentSourceUrl,
         onSelect: () => {
@@ -1655,12 +1651,13 @@ function updateLanguageMenu(sources, currentUrl) {
             updateLanguageMenu();
         }
     }));
-    if (audios.length > 1) audios.forEach((a, i) => items.push({
+    if (audios.length > 1) audios.forEach((a, i) => langItems.push({
         label: (versions.length > 1 ? "Audio : " : "") + (a.name || (a.lang || "").toUpperCase() || `Piste ${i + 1}`),
         active: hls.audioTrack === i,
         onSelect: () => { hls.audioTrack = i; updateLanguageMenu(); }
     }));
-    ui._ry.setLanguages(items);
+    
+    ui._ry.setLanguages({ langs: langItems, quals: qualItems });
 }
 
 function setPlayerSource(url, opts = {}) {

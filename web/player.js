@@ -286,6 +286,7 @@ window.RaykoUI = (() => {
         // ---------- panneau paramètres ----------
         let page = "main";
         let langs = [];            // [{label, active, onSelect}]
+        let quals = [];            // [{label, active, onSelect}]
         function item(label, value, onclick, active) {
             const o = el("button", "ry-opt" + (active ? " active" : ""));
             o.type = "button";
@@ -302,7 +303,9 @@ window.RaykoUI = (() => {
             menu.textContent = "";
             if (page === "main") {
                 const act = langs.find(l => l.active);
+                const actQ = quals.find(q => q.active);
                 if (langs.length) menu.appendChild(item("Langue", act ? act.label : "", () => { page = "lang"; renderMenu(); }));
+                if (quals.length) menu.appendChild(item("Qualité", actQ ? actQ.label : "", () => { page = "qual"; renderMenu(); }));
                 menu.append(
                     item("Vitesse", video.playbackRate === 1 ? "Normale" : video.playbackRate + "x", () => { page = "speed"; renderMenu(); }),
                     item("Sous-titres", current ? tlabel(current) : "Désactivés", () => { page = "subs"; renderMenu(); })
@@ -313,6 +316,12 @@ window.RaykoUI = (() => {
                     menu.classList.remove("open"); page = "main";
                     if (!l.active) l.onSelect();
                 }, l.active)));
+            } else if (page === "qual") {
+                menu.appendChild(header("Qualité"));
+                quals.forEach(q => menu.appendChild(item(q.label, null, () => {
+                    menu.classList.remove("open"); page = "main";
+                    if (!q.active) q.onSelect();
+                }, q.active)));
             } else if (page === "speed") {
                 menu.appendChild(header("Vitesse"));
                 RATES.forEach(r => menu.appendChild(item(r === 1 ? "Normale" : r + "x", null, () => {
@@ -421,7 +430,16 @@ window.RaykoUI = (() => {
                 bNext.title = label || "";
             },
             setSubtitleHook(fn) { subHook = fn; },
-            setLanguages(list) { langs = list || []; if (menu.classList.contains("open")) renderMenu(); },
+            setLanguages(data) {
+                if (Array.isArray(data)) {
+                    langs = data || [];
+                    quals = [];
+                } else {
+                    langs = data?.langs || [];
+                    quals = data?.quals || [];
+                }
+                if (menu.classList.contains("open")) renderMenu();
+            },
             resetSubs() {
                 extra.forEach(t => t.remove()); extra = []; current = null; subBox.textContent = "";
             },
