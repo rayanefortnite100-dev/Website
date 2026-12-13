@@ -20,7 +20,7 @@ const CONFIG = {
     TMDB_API_KEY: "5defc39c0b804a0e85b4a71ad9176699",
     NORTHLIVE_API_BASE: "https://northlive.lol/api/v1/index.php",
     NORTHLIVE_API_KEY: "ff_31cbac3fabe624f150f9f1edaa85dc2802f48b102b200b6082e98fd3203761dd",
-    AUTHORIZED_MEDIA_HOSTS: ["free.finepulfe.xyz", "northlive.lol"],
+    AUTHORIZED_MEDIA_HOSTS: ["free.finepulfe.xyz", "northlive.lol", "pro1.goliath.website"],
     SEEK_SECONDS: 10,
     ENDPOINTS: {
         SEARCH: q => `/search-bar/search/${encodeURIComponent(q)}`,
