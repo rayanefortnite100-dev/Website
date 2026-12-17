@@ -14,7 +14,7 @@ document.addEventListener("keydown", function (e) {
 }, true);
 
 const CONFIG = {
-    API_BASE: "https://api.purstream.eat/api/v1",
+    API_BASE: "https://purstream.now/api/v1",
     IMAGE_BASE: "https://image.tmdb.org/t/p/w500",
     STILL_BASE: "https://image.tmdb.org/t/p/w300",
     TMDB_API_KEY: "5defc39c0b804a0e85b4a71ad9176699",
