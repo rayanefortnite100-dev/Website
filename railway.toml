@@ -1,7 +1,3 @@
-[build]
-builder = "nixpacks"
-nixPackages = ["ffmpeg"]
-
 [deploy]
 healthcheckPath = "/api/ping"
 healthcheckTimeout = 100
