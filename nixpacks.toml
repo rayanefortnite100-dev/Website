@@ -1,2 +1,2 @@
-[providers.nodejs]
+[[providers.nodejs]]
 nixPackages = ["ffmpeg"]
