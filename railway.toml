@@ -1,5 +1,6 @@
 [build]
 builder = "nixpacks"
+nixPackages = ["ffmpeg"]
 
 [deploy]
 healthcheckPath = "/api/ping"
@@ -8,3 +9,4 @@ restartPolicyType = "on_failure"
 
 [env]
 PORT = "8080"
+FFMPEG_PATH = "ffmpeg"
