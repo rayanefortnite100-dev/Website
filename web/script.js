@@ -27,7 +27,8 @@ const CONFIG = {
         SHEET: id => `/media/${id}/sheet`,
         SEASON: (id, s) => `/media/${id}/season/${s}`,
         EPISODE: (id, s, e) => `/stream/${id}/episode?season=${s}&episode=${e}`,
-        LIVE: () => `/tv/`
+        LIVE: () => `/tv/`,
+        CATALOG_MOVIES: (page = 1) => `/catalog/movies?page=${page}&sortBy=newest&types=*&categoriesIds=*&franchisesIds=*&displayMode=large&perPage=20`
     }
 };
 
@@ -640,7 +641,7 @@ async function loadTop10() {
     const grid = document.getElementById("top10Grid");
     if (!grid) return;
     try {
-        const res = await fetch(`${CONFIG.API_BASE}/catalog/top-10-for-home`);
+        const res = await fetch(`${CONFIG.API_BASE}${CONFIG.ENDPOINTS.CATALOG_MOVIES()}`);
         const json = await res.json();
         const items = json?.data?.items || [];
         if (!items.length) { grid.closest("#top10Section")?.remove(); return; }
