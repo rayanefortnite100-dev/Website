@@ -142,7 +142,6 @@ function currentUser(req) {
   return getUsers().find(u => u.username === username) || null;
 }
 function isAdmin(req, user) {
-  if (user && user.username === "admin") return true;
   if (user && user.role === "admin") return true;
   return ADMIN_IPS.includes(getClientIp(req));
 }
@@ -302,7 +301,7 @@ const server = http.createServer(async (req, res) => {
         const users = getUsers();
         if (users.some(u => u.username.toLowerCase() === username.toLowerCase())) return send(res, 409, { error: "Ce nom existe déjà." });
         const { salt, hash } = hashPassword(password);
-        const role = (isAdmin(req, null) || users.length === 0) ? "admin" : "member";
+        const role = isAdmin(req, null) ? "admin" : "member";
         users.push({ username, salt, hash, role, createdAt: new Date().toISOString(), paid: false });
         writeUsers(users);
         const token = crypto.randomBytes(24).toString("hex");
@@ -339,8 +338,7 @@ const server = http.createServer(async (req, res) => {
         const admin = isAdmin(req, user);
         const ip = getClientIp(req);
         if (!user) return send(res, 200, { authenticated: false, username: null, role: admin ? "admin" : "member", ip });
-        // Force admin role for username "admin"
-        const role = user.username === "admin" ? "admin" : (admin ? "admin" : user.role);
+        const role = admin ? "admin" : user.role;
         return send(res, 200, { authenticated: true, username: user.username, role, ip, adminIps: ADMIN_IPS, paid: !!user.paid });
       }
       if (req.method === "GET" && pathname === "/api/admin/users") {
