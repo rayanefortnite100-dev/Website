@@ -1,3 +1,6 @@
+[build]
+builder = "docker"
+
 [deploy]
 healthcheckPath = "/api/ping"
 healthcheckTimeout = 100
