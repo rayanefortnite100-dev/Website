@@ -15,7 +15,7 @@ const HOST = process.env.HOST || (process.env.PORT ? "0.0.0.0" : "127.0.0.1");
 const ROUTES = { "/catalog": "catalog.html", "/direct": "direct.html", "/home": "home.html" };
 const ALLOWED_HOSTS = (process.env.ALLOWED_MEDIA_HOSTS || "free.finepulfe.xyz")
   .split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
-const jobs = new Map();
+const { startJob, getJob, cancelJob, safeName } = require("./download");
 const MIME = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8",
@@ -175,115 +175,14 @@ function validateUrl(value) {
   }
   return url.href;
 }
-function safeName(value) {
-  return path.basename(String(value || "rayko-video.mp4"))
-    .replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || "rayko-video.mp4";
+function validateUrl(value) {
+  let url;
+  try { url = new URL(value); } catch { throw new Error("URL vidéo invalide."); }
+  if (url.protocol !== "https:" || !ALLOWED_HOSTS.includes(url.hostname.toLowerCase())) {
+    throw new Error("Hôte vidéo non autorisé par le serveur.");
+  }
+  return url.href;
 }
-function cleanJob(id) {
-  const job = jobs.get(id);
-  if (!job) return;
-  job.state = "cancelled";
-  if (job.process && !job.process.killed) job.process.kill("SIGTERM");
-  if (job.file) fs.rm(job.file, { force: true }, () => {});
-  jobs.delete(id);
-}
-function startJob(url, filename) {
-  const id = crypto.randomUUID();
-  const file = path.join(os.tmpdir(), `rayko-${id}.mp4`);
-  const job = { id, file, filename, state: "working", percent: 0, message: "Analyse de la vidéo…", error: null, process: null, duration: 0 };
-  jobs.set(id, job);
-
-  const ffprobe = spawn(process.env.FFPROBE_PATH || "ffprobe", [
-    "-v", "error",
-    "-user_agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
-    "-show_entries", "format=duration",
-    "-of", "default=noprint_wrappers=1:nokey=1", url
-  ], { stdio: ["ignore", "pipe", "ignore"] });
-
-  let probeOutput = "";
-  ffprobe.stdout.on("data", chunk => { probeOutput += chunk.toString(); });
-  ffprobe.on("close", () => {
-    const duration = Number.parseFloat(probeOutput.trim());
-    if (Number.isFinite(duration) && duration > 0) job.duration = duration;
-    if (job.state === "cancelled") return;
-
-    job.message = job.duration ? "Conversion MP4 en cours…" : "Conversion MP4 en cours… (progression estimée)";
-    const args = [
-      "-y", "-hide_banner", "-loglevel", "error",
-      "-user_agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
-      "-i", url,
-      "-map", "0:v:0?", "-map", "0:a:0?",
-      "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-      "-c:a", "aac", "-b:a", "128k",
-      "-movflags", "+faststart", "-progress", "pipe:1", "-nostats",
-      file
-    ];
-    const child = spawn(process.env.FFMPEG_PATH || "ffmpeg", args, { stdio: ["ignore", "pipe", "pipe"] });
-    job.process = child;
-    let stderr = "";
-    let progressBuffer = "";
-    child.stdout.on("data", chunk => {
-      progressBuffer += chunk.toString();
-      const lines = progressBuffer.split(/\r?\n/);
-      progressBuffer = lines.pop() || "";
-      for (const line of lines) {
-        const match = line.match(/^out_time_ms=(\d+)/);
-        if (match && job.duration) {
-          const seconds = Number(match[1]) / 1_000_000;
-          job.percent = Math.min(99, Math.max(0, seconds / job.duration * 100));
-        }
-        if (line === "progress=end") {
-          job.percent = 100;
-          job.message = "Conversion terminée, préparation du fichier…";
-        }
-      }
-    });
-    child.stderr.on("data", chunk => { stderr = (stderr + chunk.toString()).slice(-4000); });
-    child.on("error", error => {
-      job.state = "error";
-      job.error = error.message.includes("ENOENT") ? "FFmpeg est introuvable. Installe FFmpeg puis relance le serveur." : error.message;
-    });
-    child.on("close", code => {
-      job.process = null;
-      if (job.state === "error" || job.state === "cancelled") return;
-      if (code === 0 && fs.existsSync(file) && fs.statSync(file).size > 0) {
-        job.state = "done"; job.percent = 100; job.message = "MP4 prêt.";
-      } else {
-        job.state = "error";
-        job.error = stderr.trim() || `FFmpeg a échoué (code ${code}). Vérifie la source et ses autorisations.`;
-      }
-    });
-  });
-  ffprobe.on("error", () => {
-    // ffprobe est facultatif : FFmpeg peut toujours convertir sans pourcentage précis.
-    if (job.state !== "working" || job.process) return;
-    job.message = "Conversion MP4 en cours… (progression estimée)";
-    const args = [
-      "-y", "-hide_banner", "-loglevel", "error", "-i", url,
-      "-user_agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
-      "-map", "0:v:0?", "-map", "0:a:0?",
-      "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-      "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
-      "-progress", "pipe:1", "-nostats", file
-    ];
-    const child = spawn(process.env.FFMPEG_PATH || "ffmpeg", args, { stdio: ["ignore", "pipe", "pipe"] });
-    job.process = child;
-    let stderr = "";
-    child.stderr.on("data", chunk => { stderr = (stderr + chunk.toString()).slice(-4000); });
-    child.on("error", error => { job.state = "error"; job.error = error.message; });
-    child.on("close", code => {
-      job.process = null;
-      if (job.state === "error" || job.state === "cancelled") return;
-      if (code === 0 && fs.existsSync(file) && fs.statSync(file).size > 0) {
-        job.state = "done"; job.percent = 100; job.message = "MP4 prêt.";
-      } else {
-        job.state = "error"; job.error = stderr.trim() || `FFmpeg a échoué (code ${code}).`;
-      }
-    });
-  });
-  return job;
-}
-
 const pendingPayments = new Set();
 
 const server = http.createServer(async (req, res) => {
@@ -674,7 +573,7 @@ const server = http.createServer(async (req, res) => {
   const match = pathname.match(/^\/api\/download\/([a-f0-9-]+)(?:\/(status|file))?$/i);
   if (match) {
     const [, id, action] = match;
-    const job = jobs.get(id);
+    const job = getJob(id);
     if (!job) return send(res, 404, { error: "Téléchargement introuvable ou expiré." });
 
     if (req.method === "GET" && action === "status") {
@@ -683,7 +582,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (req.method === "GET" && action === "file") {
-      if (job.state !== "done") return send(res, 409, { error: "Le MP4 n'est pas prêt." });
+      if (job.state !== "done") return send(res, 409, { error: "Le fichier n'est pas prêt." });
       res.writeHead(200, {
         "Content-Type": "video/mp4",
         "Content-Length": fs.statSync(job.file).size,
@@ -692,11 +591,11 @@ const server = http.createServer(async (req, res) => {
       });
       const stream = fs.createReadStream(job.file);
       stream.pipe(res);
-      stream.on("close", () => setTimeout(() => cleanJob(id), 60_000));
+      stream.on("close", () => setTimeout(() => cancelJob(id), 60_000));
       return;
     }
     if (req.method === "DELETE") {
-      cleanJob(id);
+      cancelJob(id);
       return send(res, 200, { ok: true });
     }
     return send(res, 405, { error: "Méthode non autorisée." });
